@@ -35,6 +35,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
+            build-essential \
+            python3.12-dev \
             libegl1 libgl1 libopengl0 \
             libxkbcommon0 libxkbcommon-x11-0 \
             libxcb-xinerama0 libxcb-cursor0 \
@@ -61,6 +63,10 @@ jobs:
           touch build/.nojekyll
           cat servers/**/meta.yaml
           yq -o=json servers/**/meta.yaml | jq -s . > build/registry.json
+
+      - name: Filter inaccessible remote URLs
+        run: |
+          uv run filter_remote_urls --registry-json build/registry.json
 
       - name: Copy schema.json
         run: |
@@ -91,6 +97,8 @@ jobs:
       - name: Get MCP Tools
         run: |
           uv run get_mcp_tools --config mcp.json --output build/mcp_tools.json
+        env:
+          PROTOCOLS_IO_ACCESS_TOKEN: ${{ secrets.PROTOCOLS_IO_ACCESS_TOKEN }}
 
       - name: Build & Deploy Worker
         uses: cloudflare/wrangler-action@v3
@@ -113,6 +121,7 @@ jobs:
           call_endpoint() {
             local url="$1"
             local token="$2"
+            local warn_on_failure="${3:-false}"
 
             echo "Calling $url"
 
@@ -131,14 +140,19 @@ jobs:
               echo "✅ Successfully updated registry data for $url!"
               echo "Response: $response_body"
             else
-              echo "❌ Failed to update registry data for $url"
-              echo "Response: $response_body"
-              exit 1
+              if [ "$warn_on_failure" = "true" ]; then
+                echo "⚠️  Warning: Failed to update registry data for $url (non-fatal)"
+                echo "Response: $response_body"
+              else
+                echo "❌ Failed to update registry data for $url"
+                echo "Response: $response_body"
+                exit 1
+              fi
             fi
           }
 
           call_endpoint "https://biocontext.ai/api/registry/update" "${{ secrets.CRON_SECRET }}"
-          call_endpoint "https://staging.biocontext.ai/api/registry/update" "${{ secrets.CRON_SECRET_STAGING }}"
+          call_endpoint "https://staging.biocontext.ai/api/registry/update" "${{ secrets.CRON_SECRET_STAGING }}" "true"
 
   update-github-data:
     runs-on: ubuntu-latest
@@ -153,6 +167,7 @@ jobs:
           call_endpoint() {
             local url="$1"
             local token="$2"
+            local warn_on_failure="${3:-false}"
 
             echo "Calling $url"
 
@@ -170,14 +185,19 @@ jobs:
               echo "✅ Successfully updated GitHub metadata for $url!"
               echo "Response: $response_body"
             else
-              echo "❌ Failed to update GitHub metadata for $url"
-              echo "Response: $response_body"
-              exit 1
+              if [ "$warn_on_failure" = "true" ]; then
+                echo "⚠️  Warning: Failed to update GitHub metadata for $url (non-fatal)"
+                echo "Response: $response_body"
+              else
+                echo "❌ Failed to update GitHub metadata for $url"
+                echo "Response: $response_body"
+                exit 1
+              fi
             fi
           }
 
           call_endpoint "https://biocontext.ai/api/registry/stars" "${{ secrets.CRON_SECRET }}"
-          call_endpoint "https://staging.biocontext.ai/api/registry/stars" "${{ secrets.CRON_SECRET_STAGING }}"
+          call_endpoint "https://staging.biocontext.ai/api/registry/stars" "${{ secrets.CRON_SECRET_STAGING }}" "true"
 
           call_endpoint "https://biocontext.ai/api/registry/readme" "${{ secrets.CRON_SECRET }}"
-          call_endpoint "https://staging.biocontext.ai/api/registry/readme" "${{ secrets.CRON_SECRET_STAGING }}"
+          call_endpoint "https://staging.biocontext.ai/api/registry/readme" "${{ secrets.CRON_SECRET_STAGING }}" "true"

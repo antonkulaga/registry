@@ -6,7 +6,9 @@
         "--from",
         "git+https://github.com/scmcphub/scmcp",
         "--with",
-        "agno==1.6.0",
+        "mcp==1.23.0",
+        "--with",
+        "scvelo",
         "scmcp",
         "run"
       ]
